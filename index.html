@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Threads 授權回呼</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --fg: #1a1a1a; --muted: #6b6560; --line: #e2ddd6;
+    --card: #ffffff; --accent: #2f6f4e; --warn: #9a3412; --code-bg: #f4f1ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181a; --fg: #e8e6e3; --muted: #9a948d; --line: #2e3236;
+      --card: #1e2124; --accent: #6ec495; --warn: #f0a878; --code-bg: #24282c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2.5rem 1.25rem; background: var(--bg); color: var(--fg);
+    font: 16px/1.7 system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  }
+  main { max-width: 42rem; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin: 0 0 .35rem; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: .9rem; margin: 0 0 2rem; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 1.25rem; margin-bottom: 1.25rem;
+  }
+  .label {
+    font-size: .75rem; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); margin-bottom: .6rem;
+  }
+  code, pre, .code {
+    font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
+  }
+  .code {
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px;
+    padding: .8rem .9rem; font-size: .85rem; word-break: break-all;
+    white-space: pre-wrap; user-select: all;
+  }
+  button {
+    margin-top: .8rem; padding: .55rem 1.1rem; font: inherit; font-size: .9rem;
+    background: var(--accent); color: var(--bg); border: 0; border-radius: 6px;
+    cursor: pointer;
+  }
+  button:hover { opacity: .88; }
+  button:disabled { opacity: .6; cursor: default; }
+  ol { padding-left: 1.3rem; }
+  li { margin-bottom: .5rem; }
+  .warn { color: var(--warn); }
+  footer {
+    margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: .82rem;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Threads 授權回呼</h1>
+  <p class="sub">這頁只是一個中繼站——把網址列上的授權碼挑出來給你複製。</p>
+  <div id="out"></div>
+  <footer>
+    這是純靜態頁面，沒有後端。授權碼只存在你自己的瀏覽器網址列裡，
+    <strong>不會被送到任何伺服器</strong>（包含 GitHub）。
+  </footer>
+</main>
+
+<script>
+(function () {
+  const out = document.getElementById("out");
+  const params = new URLSearchParams(location.search);
+  const code = (params.get("code") || "").replace(/#_$/, "");
+  const error = params.get("error") || params.get("error_type");
+
+  const el = (tag, cls, html) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (html !== undefined) n.innerHTML = html;
+    return n;
+  };
+
+  if (error) {
+    const desc = params.get("error_description") || params.get("error_message") || "（沒有附上說明）";
+    const card = el("div", "card");
+    card.append(
+      el("div", "label warn", "授權失敗"),
+      el("div", "code", esc(error + "\n\n" + desc)),
+      el("p", "sub", "回到終端機重跑 <code>python threads\\auth.py url</code>，再試一次。")
+    );
+    out.append(card);
+    return;
+  }
+
+  if (!code) {
+    const card = el("div", "card");
+    card.append(
+      el("div", "label", "等待授權"),
+      el("p", null,
+        "網址列上沒有 <code>?code=</code>，代表你是直接開這一頁的。<br>" +
+        "請先在終端機跑 <code>python threads\\auth.py url</code>，" +
+        "用它印出來的網址去 Threads 同意授權，就會被導回這裡。")
+    );
+    out.append(card);
+    return;
+  }
+
+  const card = el("div", "card");
+  card.append(el("div", "label", "授權碼（code）"));
+  const box = el("div", "code", esc(code));
+  card.append(box);
+  const btn = el("button", null, "複製授權碼");
+  btn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      btn.textContent = "已複製 ✓";
+    } catch {
+      // 剪貼簿 API 在某些情境不可用，退回手動選取
+      getSelection().selectAllChildren(box);
+      btn.textContent = "已選取，請按 Ctrl+C";
+    }
+    btn.disabled = true;
+  });
+  card.append(btn);
+  out.append(card);
+
+  const next = el("div", "card");
+  next.append(el("div", "label", "下一步"));
+  const cmd = "python threads\\auth.py code " + code;
+  next.append(
+    el("p", null, "回到 vault 資料夾，在終端機執行："),
+    el("div", "code", esc(cmd))
+  );
+  const btn2 = el("button", null, "複製整行指令");
+  btn2.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(cmd); btn2.textContent = "已複製 ✓"; }
+    catch { btn2.textContent = "複製失敗，請手動選取"; }
+    btn2.disabled = true;
+  });
+  next.append(btn2);
+  next.append(el("p", "sub",
+    "授權碼是<strong>一次性</strong>且很快過期的。貼過去換到 60 天長期 token 之後，它就作廢了——" +
+    "換句話說，這頁留在瀏覽記錄裡也不構成長期風險。若換取失敗，重跑 <code>auth.py url</code> 拿一組新的。"));
+  out.append(next);
+
+  function esc(s) {
+    return String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  }
+})();
+</script>
+</body>
+</html>
